@@ -1,4 +1,4 @@
-#define PROJECT 4
+#define PROJECT 9
 
 #include <stdio.h>
 #include "system.h"
@@ -24,8 +24,10 @@
 // software UART configuration
 #define BAUD_RATE 2400  // baud rate of UART
 #define NBIT      8     // number of UART bits
-#define PARITY    0     // parity bit enable
-#define NSTOPBIT  2     // number of stop bits
+#define EVEN_PARITY 1
+#define ODD_PARITY  2
+#define PARITY      0   // parity bit enable
+#define NSTOPBIT  1     // number of stop bits
 
 // PIO read / write macros
 #define RX_READ()   (IORD_ALTERA_AVALON_PIO_DATA(NIOS_UARTRX_BASE) & 0x01)
@@ -133,11 +135,11 @@ static int uart_rx(unsigned int *out) {
         }
         ones += p;
 #if PARITY == 1
-        if ((ones & 1) == 0) {
+        if ((ones & 1) != 0) {
             err = 2;
         }
 #else
-        if ((ones & 1) != 0) {
+        if ((ones & 1) == 0) {
             err = 2;
         }
 #endif
