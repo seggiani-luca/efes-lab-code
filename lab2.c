@@ -1,4 +1,4 @@
-#define PROJECT 2
+#define PROJECT 4
 
 #include <stdio.h>
 #include "system.h"
@@ -22,10 +22,10 @@
 #define WAIT_UNTIL(t) while ((alt_u32)alt_timestamp() < (t)) { }
 
 // software UART configuration
-#define BAUD_RATE 4800  // baud rate of UART
+#define BAUD_RATE 2400  // baud rate of UART
 #define NBIT      8     // number of UART bits
-#define PARITY    0     // parity bit enable 
-#define NSTOPBIT  1     // number of stop bits
+#define PARITY    0     // parity bit enable
+#define NSTOPBIT  2     // number of stop bits
 
 // PIO read / write macros
 #define RX_READ()   (IORD_ALTERA_AVALON_PIO_DATA(NIOS_UARTRX_BASE) & 0x01)
@@ -79,8 +79,16 @@ int main(void) {
     DBG_LO();                                   \
 } while (0)
 
+static alt_u32 baud_rate = BAUD_RATE;
+static alt_u32 freq;
 static alt_u32 tbit;
 static alt_u32 thalf;
+
+void update_periods() {
+    freq = alt_timestamp_freq();
+    tbit = (freq + baud_rate / 2) / baud_rate;
+    thalf = tbit / 2;
+}
 
 // receives a single UART frame via software bit-banging
 static int uart_rx(unsigned int *out) {
@@ -149,12 +157,21 @@ static int uart_rx(unsigned int *out) {
     // check second STOP bit
     t += tbit;
     WAIT_UNTIL(t);
+    DBG_HI();
     if (RX_READ() == 0) {
         err = 3;
     }
+    DBG_LO();
 #endif
 
     *out = data;
+
+	#ifdef INCREMENT_BAUD_RATE
+    // also make it faster
+    baud_rate += 24;
+    update_periods();
+	#endif
+
     return err;
 }
 
@@ -198,7 +215,6 @@ static void uart_tx(unsigned int c) {
 #endif
 
 int main(void) {
-    alt_u32 freq;
     unsigned int c;
     int err;
     static const char *msg[] = {
@@ -218,16 +234,15 @@ int main(void) {
         while (1) {
         }
     }
-    freq = alt_timestamp_freq();
-    tbit = (freq + BAUD_RATE / 2) / BAUD_RATE;
-    thalf = tbit / 2;
 
-    printf("SW UART RX: %d baud, %d bit, parity %d, %d stop\n",
-           BAUD_RATE, NBIT, PARITY, NSTOPBIT);
-    printf("timer = %lu ticks/s, 1 bit = %lu ticks\n",
-           (unsigned long)freq, (unsigned long)tbit);
+    update_periods();
 
     while (1) {
+        printf("SW UART RX: %d baud, %d bit, parity %d, %d stop, %d tbit\n",
+               baud_rate, NBIT, PARITY, NSTOPBIT, tbit);
+        printf("timer = %lu ticks/s, 1 bit = %lu ticks\n",
+               (unsigned long)freq, (unsigned long)tbit);
+
         err = uart_rx(&c);
         if (err == 0) {
             printf("got '%c'  ASCII %3u  (0x%02X)\n",
